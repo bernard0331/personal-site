@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/bernard0331/personal-site/services/genshin-calc/catalog"
+	"github.com/bernard0331/personal-site/services/genshin-calc/good"
 )
 
 // A run is one locked request to optimize: the account and options as they
@@ -36,9 +37,12 @@ type Snapshot struct {
 	// Mode is "quick" (or empty) for a quick run, or "standard" for a refined
 	// run. Runs saved before 2026-11-26 may say "light" or "thorough" (levels
 	// the site no longer offers) and carry Refine; they still display.
-	Mode      string         `json:"mode,omitempty"`
-	Artifacts string         `json:"artifacts,omitempty"` // refined runs: "kqm" (or empty) or "top1"
-	Refine    *RefineOptions `json:"refine,omitempty"`    // old thorough runs only; refused for new ones
+	Mode      string `json:"mode,omitempty"`
+	Artifacts string `json:"artifacts,omitempty"` // refined runs: "kqm" (or empty), "top1" or "mine"
+	// Inventory is the player's artifacts for "mine" runs (pieces they
+	// excluded are left out by the page).
+	Inventory []goodArtifact `json:"inventory,omitempty"`
+	Refine    *RefineOptions `json:"refine,omitempty"` // old thorough runs only; refused for new ones
 }
 
 // RefineOptions say which teams a refined run simulates again, and how
@@ -118,11 +122,30 @@ func (s *Snapshot) validate(cat *catalog.Catalog) error {
 		if !s.refined() {
 			return errors.New("top 1% artifacts need a refined run")
 		}
+	case "mine":
+		if !s.refined() {
+			return errors.New("your own artifacts need a refined run")
+		}
+		if len(s.Inventory) < 5 || len(s.Inventory) > maxInventory {
+			return fmt.Errorf("your own artifacts: between 5 and %d pieces", maxInventory)
+		}
+		arts, err := inventory(s.Inventory)
+		if err != nil {
+			return err
+		}
+		for _, a := range arts {
+			if err := good.CheckArtifact(cat, a); err != nil {
+				return err
+			}
+		}
 	default:
 		return fmt.Errorf("unknown artifacts %q", s.Artifacts)
 	}
 	if s.Refine != nil {
 		return errors.New("refine settings are no longer offered")
+	}
+	if len(s.Inventory) > 0 && s.Artifacts != "mine" {
+		return errors.New("an inventory is only for runs with your own artifacts")
 	}
 	for _, p := range s.Pins {
 		for _, e := range s.Excluded {

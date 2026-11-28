@@ -42,6 +42,8 @@ type engine struct {
 	variants   int                 // weapon alternatives per team for the solver
 	highs      *solver.HiGHS       // nil: the slower branch and bound
 	fanout     *fanout.Coordinator // nil: every simulation runs here
+	layoutOnce sync.Once
+	layoutCfgs []string // every rotation's config (gear.CommonLayouts)
 
 	// The shared cache: every simulation any run has done, by key (the
 	// config and the simulator build). The same team with the same
@@ -356,6 +358,7 @@ type TeamView struct {
 	Source      string       `json:"source"`   // "kqm-db" or "own"
 	Flags       []string     `json:"flags,omitempty"`
 	Estimated   bool         `json:"estimated,omitempty"` // weapons changed after simulating
+	Geared      bool         `json:"geared,omitempty"`    // on the player's own artifacts (members list them)
 	Details     *Details     `json:"details,omitempty"`   // the card's Details panel
 	estimatedID string       // the solver's id for it, while estimated
 	confirmKey  string       // its optimizer.ConfirmKey, while estimated
@@ -368,6 +371,9 @@ type MemberView struct {
 	Weapon     string  `json:"weapon"`
 	Refinement int     `json:"refinement"`
 	DPS        float64 `json:"dps,omitempty"` // missing when the team's DPS is estimated
+	// Artifacts are the pieces it wears, in runs with the player's own
+	// artifacts.
+	Artifacts []PieceView `json:"artifacts,omitempty"`
 }
 
 type Result struct {

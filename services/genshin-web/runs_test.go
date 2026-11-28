@@ -37,6 +37,17 @@ func TestSnapshotValidation(t *testing.T) {
 		"unknown artifacts":   func(s *Snapshot) { s.Mode, s.Artifacts = "standard", "mine" },
 		"light (removed)":     func(s *Snapshot) { s.Mode = "light" },
 		"thorough (removed)":  func(s *Snapshot) { s.Mode = "thorough" },
+		"mine quick":          func(s *Snapshot) { s.Artifacts, s.Inventory = "mine", inv(5) },
+		"mine too few":        func(s *Snapshot) { s.Mode, s.Artifacts, s.Inventory = "standard", "mine", inv(4) },
+		"inventory not mine":  func(s *Snapshot) { s.Mode, s.Inventory = "standard", inv(5) },
+		"mine bad set": func(s *Snapshot) {
+			s.Mode, s.Artifacts, s.Inventory = "standard", "mine", inv(5)
+			s.Inventory[2].Set = "notaset"
+		},
+		"mine bad substat": func(s *Snapshot) {
+			s.Mode, s.Artifacts, s.Inventory = "standard", "mine", inv(5)
+			s.Inventory[0].Subs = [][2]any{{"critRate_", "lots"}}
+		},
 		"refine settings": func(s *Snapshot) {
 			s.Mode, s.Refine = "standard", &RefineOptions{Top: 10, Iterations: 1000}
 		},
@@ -44,6 +55,7 @@ func TestSnapshotValidation(t *testing.T) {
 	good := map[string]func(*Snapshot){
 		"standard":        func(s *Snapshot) { s.Mode = "standard" },
 		"standard top 1%": func(s *Snapshot) { s.Mode, s.Artifacts = "standard", "top1" },
+		"standard mine":   func(s *Snapshot) { s.Mode, s.Artifacts, s.Inventory = "standard", "mine", inv(5) },
 	}
 	for name, f := range good {
 		s := ok()
@@ -99,4 +111,15 @@ func TestCreateAndGetRun(t *testing.T) {
 			t.Errorf("%q: %d", id, rec.Code)
 		}
 	}
+}
+
+// inv is n valid pieces of an inventory.
+func inv(n int) []goodArtifact {
+	var out []goodArtifact
+	slots := []string{"flower", "plume", "sands", "goblet", "circlet"}
+	for i := 0; i < n; i++ {
+		out = append(out, goodArtifact{Set: "goldentroupe", Slot: slots[i%5], Rarity: 5, Level: 20, Main: "hp",
+			Subs: [][2]any{{"critRate_", 3.9}, {"critDMG_", 7.8}}})
+	}
+	return out
 }

@@ -307,3 +307,23 @@ func wearer(loc string) string {
 	}
 	return catalog.SimKey(loc)
 }
+
+// CheckArtifact checks one artifact the way Parse does (for artifacts that
+// arrive another way, e.g. a run's inventory from the page): a set the
+// simulator supports, a real slot, rarity 4 or 5, level 0 to 20 and stat keys
+// GOOD allows.
+func CheckArtifact(cat *catalog.Catalog, a Artifact) error {
+	switch {
+	case !cat.HasArtifactSet(a.Set):
+		return fmt.Errorf("artifact set %q is not supported", clean(a.Set))
+	case !slots[a.Slot]:
+		return fmt.Errorf("an artifact has slot %q", clean(a.Slot))
+	case a.Rarity < 4 || a.Rarity > 5 || a.Level < 0 || a.Level > 20:
+		return fmt.Errorf("an artifact has rarity %d and level %d", a.Rarity, a.Level)
+	case !stats[a.MainStat]:
+		return fmt.Errorf("an artifact has main stat %q", clean(a.MainStat))
+	case !validSubstats(a.Substats):
+		return fmt.Errorf("an artifact has substats that are not valid")
+	}
+	return nil
+}

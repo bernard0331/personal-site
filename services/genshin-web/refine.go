@@ -54,7 +54,7 @@ func (e *engine) refine(id string, st *Status, snap Snapshot, results []coarse.R
 
 	o := refineOptions(snap)
 	mode := snap.Artifacts
-	if mode == "" {
+	if mode == "" || mode == "mine" { // own artifacts: refine on KQM standard first, then gear (gear.go)
 		mode = "kqm"
 	}
 	p := pass{sim: &coarse.Optimiser{Bin: e.refineSim, Options: coarse.SubstatModes[mode]}, iterations: o.Iterations, keepStats: true}
@@ -92,6 +92,16 @@ func (e *engine) refine(id string, st *Status, snap Snapshot, results []coarse.R
 		return err
 	}
 	res.Mode, res.Teams, res.Refined, res.Artifacts = snap.Mode, quick.Teams, len(refined), mode
+	if snap.Artifacts == "mine" {
+		// The standard-artifacts answer shows while the gearing runs.
+		res.Refining = true
+		if err := e.runs.store.write(id, "result.json", res); err != nil {
+			return err
+		}
+		if res, err = e.gearPass(id, st, snap, refined, res, acc, rule); err != nil {
+			return err
+		}
+	}
 	return e.runs.store.write(id, "result.json", res)
 }
 
