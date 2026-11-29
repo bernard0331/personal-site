@@ -22,7 +22,7 @@
     <div class="hero">
       <div class="art-row" id="hero-art"></div>
       <h1>Find your strongest teams</h1>
-      <p>Tell the optimizer which characters, weapons and artifacts you own. It simulates every team you can build and picks the best set, with no character or weapon used twice.</p>
+      <p>Tell the optimizer which characters, weapons and artifacts you own. It simulates every team you can build and picks the best set, with no character, weapon or artifact used twice.</p>
       <button class="primary" data-go="0" style="font-size:15px;padding:10px 22px">Start</button>
     </div>
     <div class="how">
@@ -32,10 +32,11 @@
       <div class="card"><div class="num">4</div><h3>Get your teams</h3><p>Seven teams, one per element, or five of any element. Ranked by your weakest team or your average.</p></div>
     </div>
     <h3 style="text-align:center;margin-top:8px">What the optimizer assumes</h3>
-    <div class="assume"><span>Characters level 90, talents 10</span><span>Weapons level 90 at your refinements</span><span>KQM-standard artifacts</span><span>One target</span><span>Rotations from the KQM Sim Database and guides</span></div>
+    <div class="assume"><span>Characters level 90, talents 10</span><span>Weapons level 90 at your refinements</span><span>KQM-standard artifacts, or your own</span><span>One target</span><span>Rotations from the KQM Sim Database and guides</span></div>
     <div class="faq">
       <details><summary>Why are the numbers different from my damage in game?</summary><p>The simulator plays each team the same way every time, against one standard target, with the assumptions above. It is built to compare teams fairly, not to match a single run.</p></details>
       <details><summary>Where do the rotations come from?</summary><p>The KQM Sim Database and KQM guides, credited on every team. Teams the database lacks get rotations from trusted guides.</p></details>
+      <details><summary>What does "Your artifacts" do?</summary><p>A refined run first picks contenders on KQM-standard artifacts: the chosen teams, the best of each element and any team close to them, about 30 in all. Each contender is then geared from your inventory: the simulator measures what every stat and set is worth to that team and how much Energy Recharge each character needs, and a solver picks five pieces per character. The four team sets are chosen again on those numbers, with every piece given to one character only, and simulated on the real pieces. The results list what to equip. It adds about 20 minutes.</p></details>
       <details><summary>Quick or refined?</summary><p>Quick simulates every team you can field in minutes. Refined starts with a quick run, then simulates the most promising teams again: KQM Sim's substat optimiser picks substats for your weapons and constellations, and each team runs 250 times. About 120 teams are refined: the quick run's picks, the best of each element and each character's best team. The quick teams show while you wait.</p></details>
     </div>
   </section>
@@ -64,7 +65,7 @@
 
   <section class="page" data-step="2">
     <div class="section-head">
-      <div><h2>Artifacts</h2><div class="sub">From your GOOD file · used when you optimize with your own artifacts. Every piece counts as unequipped.</div></div>
+      <div><h2>Artifacts</h2><div class="sub">From your GOOD file. Choose "Your artifacts" on the Optimize step to build teams from them; Exclude keeps a piece out.</div></div>
       <div style="display:flex;gap:8px;align-items:center"><span class="sub" id="acount"></span><button data-clear="artifacts">Clear all</button></div>
     </div>
     <div class="toolbar" id="afilters"></div>
@@ -76,7 +77,7 @@
     <div class="section-head"><div><h2>Optimize</h2><div class="sub">Choose how teams are built and simulated</div></div><button data-clear="options">Reset options</button></div>
     <div style="margin-top:16px">
       <div class="opt"><div><div class="t">Artifacts</div><div class="sub">What every character wears</div></div>
-        <div><div class="seg" id="artmode"><button class="on">KQM standard</button><button>Top 1%</button><button disabled>Your artifacts</button></div>
+        <div><div class="seg" id="artmode"><button class="on">KQM standard</button><button>Top 1%</button><button>Your artifacts</button></div>
         <div class="sub" style="margin-top:6px" id="artnote"></div></div></div>
       <div class="opt"><div><div class="t">Energy drops</div><div class="sub">Particles from enemies</div></div>
         <div><div class="seg" id="energy"><button class="on">KQM standard</button><button>Generous (×2)</button></div>

@@ -137,6 +137,11 @@ func (s *Snapshot) validate(cat *catalog.Catalog) error {
 			if err := good.CheckArtifact(cat, a); err != nil {
 				return err
 			}
+			// The wearer is shown back on the results: only a known
+			// character, or nobody.
+			if _, ok := cat.Character(a.Location); a.Location != "" && !ok {
+				return fmt.Errorf("an artifact is worn by %q, not a character", a.Location)
+			}
 		}
 	default:
 		return fmt.Errorf("unknown artifacts %q", s.Artifacts)

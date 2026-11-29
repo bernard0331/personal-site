@@ -187,6 +187,7 @@ const fSet = new Set(), fSlot = new Set(), fMain = new Set();
 let asort = 'cv';
 const SORTS = [['cv', 'Crit value'], ['atk_', 'ATK% rolls'], ['hp_', 'HP% rolls'], ['def_', 'DEF% rolls'], ['enerRech_', 'Energy recharge'], ['eleMas', 'Elemental mastery'], ['set', 'Set'], ['slot', 'Slot'], ['main', 'Main stat']];
 const cvOf = a => a.subs.reduce((t, [k, v]) => t + (k === 'critRate_' ? 2 * v : k === 'critDMG_' ? v : 0), 0);
+const fmtStat = (k, v) => (STAT[k] || k).replace('%', '') + ' +' + (k.endsWith('_') ? (+v).toFixed(1) + '%' : String(Math.round(v)));
 function drawArtifacts() {
   const f = $('afilters'); f.innerHTML = '';
   const again = () => drawArtifacts();
@@ -210,17 +211,16 @@ function drawArtifacts() {
   $('acount').textContent = `${draft.artifacts.length} artifacts · showing ${Math.min(items.length, 300)}`;
   const g = $('agrid'); g.innerHTML = '';
   if (!draft.artifacts.length) {
-    g.innerHTML = '<p class="sub">Import a GOOD file to see your artifacts. Quick runs use KQM-standard artifacts, so you can skip this step.</p>';
+    g.innerHTML = '<p class="sub">Import a GOOD file to see your artifacts. Without them, runs use KQM-standard artifacts, so you can skip this step.</p>';
     return;
   }
-  const fmt = (k, v) => (STAT[k] || k).replace('%', '') + ' +' + (k.endsWith('_') ? (+v).toFixed(1) + '%' : String(Math.round(v)));
   for (const a of items.slice(0, 300)) {
     const set = byKey.set[a.set], icon = set?.icons[a.slot];
     const d = document.createElement('div'); d.className = 'acard' + (a.excluded ? ' excluded' : '');
     d.innerHTML = `<div class="aart r${a.rarity}">${art(icon, set?.name || a.set)}</div>
       <div style="min-width:0;flex:1"><div style="display:flex;justify-content:space-between;gap:6px"><span class="amain">${STAT[a.main] || a.main}</span><span class="cv">CV ${cvOf(a).toFixed(1)}</span></div>
       <div class="asub" style="margin-bottom:2px">${set?.name || a.set} · ${a.slot} · +${a.level}</div>
-      ${a.subs.map(([k, v]) => `<div class="asub">${fmt(k, v)}</div>`).join('')}
+      ${a.subs.map(([k, v]) => `<div class="asub">${fmtStat(k, v)}</div>`).join('')}
       <div class="aflags"><button class="${a.excluded ? 'on' : ''}">${a.excluded ? 'Excluded' : 'Exclude'}</button></div></div>`;
     d.querySelector('.aflags button').onclick = () => { a.excluded = !a.excluded; save(); drawArtifacts(); };
     g.appendChild(d);
@@ -250,34 +250,40 @@ function drawPins() {
   drawRunChoice();
 }
 
-// The run choice: quick or refined, and the artifact mode (top 1% only for
-// refined runs).
+// The run choice: quick or refined, and the artifacts (top 1% and your own
+// only for refined runs; your own needs at least 5 pieces not excluded).
+const ART_MODES = ['kqm', 'top1', 'mine'];
+const usableArtifacts = () => draft.artifacts.filter(a => !a.excluded);
 function drawRunChoice() {
-  const o = draft.options, refined = o.run === 'refined';
-  if (!refined && o.artifacts === 'top1') o.artifacts = 'kqm';
+  const o = draft.options, refined = o.run === 'refined', usable = usableArtifacts().length;
+  if (!refined || (o.artifacts === 'mine' && usable < 5)) o.artifacts = 'kqm';
   document.querySelectorAll('#runkind .runcard').forEach(c => c.classList.toggle('on', c.dataset.kind === o.run));
   const art = document.querySelectorAll('#artmode button');
-  art[0].classList.toggle('on', o.artifacts !== 'top1'); art[1].classList.toggle('on', o.artifacts === 'top1');
-  art[1].disabled = !refined;
-  $('artnote').textContent = refined ? 'Top 1% gives the substat optimiser more rolls to place, as in the best builds players have. Your own artifacts come later.'
-    : 'Top 1% needs a refined run. Your own artifacts come later.';
+  art.forEach((b, i) => b.classList.toggle('on', o.artifacts === ART_MODES[i]));
+  art[1].disabled = !refined; art[2].disabled = !refined || usable < 5;
+  const excluded = draft.artifacts.length - usable;
+  $('artnote').textContent = !refined ? 'Top 1% and your own artifacts need a refined run.'
+    : o.artifacts === 'mine' ? `Your ${usable.toLocaleString()} artifacts${excluded ? ` (${excluded} excluded)` : ''} are shared out among the chosen teams: no piece used twice, and every character gets the Energy Recharge it needs. Adds about 20 minutes to the run.`
+    : o.artifacts === 'top1' ? 'Top 1% gives the substat optimiser more rolls to place, as in the best builds players have.'
+    : 'KQM standard gives every character the same typical substats.' + (usable < 5 ? ' Import a GOOD file with at least 5 artifacts to use your own.' : '');
 }
 
 function wireRunChoice() {
   const o = () => draft.options;
   document.querySelectorAll('#runkind .runcard').forEach(c => c.onclick = () => { o().run = c.dataset.kind; save(); drawRunChoice(); });
   document.querySelectorAll('#artmode button').forEach((b, i) => b.onclick = () => {
-    if (b.disabled || i > 1) return;
-    o().artifacts = i === 1 ? 'top1' : 'kqm'; save(); drawRunChoice();
+    if (b.disabled) return;
+    o().artifacts = ART_MODES[i]; save(); drawRunChoice();
   });
 }
 
 // runLabel names a snapshot's run: "Quick run" or "Refined run (top 1%
 // artifacts)". Older runs also say their level ("Thorough refined run").
+const ART_LABEL = { kqm: 'KQM-standard artifacts', top1: 'top 1% artifacts', mine: 'your artifacts' };
 function runLabel(snap) {
   if (!snap.mode || snap.mode === 'quick') return 'Quick run';
   const level = snap.mode === 'standard' ? 'Refined run' : `${cap(snap.mode)} refined run`;
-  return `${level}${snap.artifacts === 'top1' ? ' (top 1% artifacts)' : ''}`;
+  return `${level}${snap.artifacts && snap.artifacts !== 'kqm' ? ` (${ART_LABEL[snap.artifacts] || snap.artifacts})` : ''}`;
 }
 
 // ---------- GOOD import and export ----------
@@ -355,6 +361,11 @@ async function optimize() {
   const snapshot = { characters: draft.chars, weapons: draft.weapons, unlimited: draft.unlimited3,
     energy: o.energy, pins: o.pins, excluded: o.excluded,
     mode: refined ? 'standard' : 'quick', artifacts: refined ? o.artifacts : 'kqm' };
+  if (snapshot.artifacts === 'mine') {
+    // Excluded pieces stay home; the server numbers the rest in this order.
+    snapshot.inventory = usableArtifacts().map(({ set, slot, rarity, level, main, subs, location }) => ({ set, slot, rarity, level, main, subs, ...(location ? { location } : {}) }));
+    if (snapshot.inventory.length < 5) { toast('Your own artifacts need at least 5 pieces that are not excluded.'); return; }
+  }
   const res = await fetch('/api/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot) });
   const body = await res.json();
   if (!res.ok) { toast(body.error || 'The run could not be started.'); return; }
@@ -415,7 +426,7 @@ async function showRun(id) {
 // statusHTML is the run's progress above the teams (empty once done).
 function statusHTML(st, result) {
   const bar = pct => `<div style="height:10px;border-radius:5px;background:var(--border);overflow:hidden;margin:12px 0"><div style="height:100%;width:${pct}%;background:var(--accent);transition:width .4s"></div></div>`;
-  const pause = 'You can leave and come back with the link above. If no one has the page open for about 15 minutes, the server pauses the run; opening the link again continues it.';
+  const pause = 'You can leave and come back with the link above: the run carries on without the page open.';
   if (st.state === 'done') return '';
   if (st.state === 'failed') {
     return result ? `<p class="flag">Refining failed: ${st.error || 'something went wrong'}. These are the quick run's teams.</p>`
@@ -423,10 +434,15 @@ function statusHTML(st, result) {
   }
   const pct = st.total ? Math.round(100 * st.done / st.total) : 0;
   if (result && result.refining) {
+    const gearing = st.state === 'gearing';
     const what = st.state === 'solving' ? 'Choosing teams from the refined numbers…'
       : st.state === 'refining' ? `Refining teams: ${st.done.toLocaleString()} of ${st.total.toLocaleString()}${st.cached ? ` (${st.cached.toLocaleString()} already known)` : ''}`
+      : gearing ? `Fitting your artifacts to the strongest teams: ${st.done.toLocaleString()} of ${st.total.toLocaleString()} simulations in this stage`
       : 'Starting again…';
-    return `<div class="refining"><b>${what}</b>${st.state === 'refining' ? bar(pct) : ''}<div class="sub">Below are the quick run's teams; the refined ones replace them when ready. ${pause}</div></div>`;
+    const below = gearing || result.mode !== 'quick'
+      ? 'Below are the refined teams on KQM-standard artifacts; the teams on your own artifacts replace them when ready, in about 20 minutes.'
+      : "Below are the quick run's teams; the refined ones replace them when ready.";
+    return `<div class="refining"><b>${what}</b>${st.state === 'refining' || gearing ? bar(pct) : ''}<div class="sub">${below} ${pause}</div></div>`;
   }
   const what = st.state === 'queued' ? (st.queue ? `Waiting: ${st.queue} run${st.queue > 1 ? 's' : ''} ahead` : 'Starting…')
     : st.state === 'solving' ? 'Choosing the best teams…'
@@ -436,7 +452,45 @@ function statusHTML(st, result) {
 
 function resultNote(r) {
   if (!r.mode || r.mode === 'quick') return 'quick run (rough numbers)' + (r.refining ? ', refined numbers on the way' : '');
+  if (r.artifacts === 'mine') return `${r.mode} refined run: ${r.refined.toLocaleString()} teams simulated again, the strongest geared from your own artifacts`;
   return `${r.mode} refined run: ${r.refined.toLocaleString()} teams simulated again with optimised substats (${r.artifacts === 'top1' ? 'top 1%' : 'KQM standard'})`;
+}
+
+// Artifacts on results (runs with your own artifacts). setSummary names a
+// build's sets ("4pc Gilded Dreams", "2pc A + 2pc B"); mainSummary its
+// sands, goblet and circlet main stats.
+const setName = k => byKey.set[k]?.name || k;
+const charName = k => byKey.char[k]?.name || k;
+function setSummary(pieces) {
+  const n = {};
+  for (const p of pieces) n[p.set] = (n[p.set] || 0) + 1;
+  const parts = Object.entries(n).filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${c >= 4 ? 4 : 2}pc ${setName(k)}`);
+  return parts.join(' + ') || 'mixed sets';
+}
+const mainSummary = pieces => ['sands', 'goblet', 'circlet'].map(sl => pieces.find(p => p.slot === sl)).filter(Boolean).map(p => STAT[p.main] || p.main).join(' / ');
+function pieceHTML(p, wearer) {
+  const icon = byKey.set[p.set]?.icons?.[p.slot];
+  const where = !p.wearer ? 'not equipped now' : p.wearer === wearer ? 'already on' : `now on ${charName(p.wearer)}`;
+  return `<div class="piece"><div class="pimg r${p.rarity}">${icon ? `<img src="${imgURL(icon)}" alt="" loading="lazy">` : ''}</div>
+    <div style="min-width:0"><div class="amain">${STAT[p.main] || p.main} <span class="sub">${cap(p.slot)} · +${p.level}</span></div>
+    <div class="asub">${setName(p.set)}</div><div class="asub">${(p.subs || []).map(([k, v]) => fmtStat(k, v)).join(' · ')}</div>
+    <div class="asub ${p.wearer && p.wearer !== wearer ? 'move' : ''}">${where}</div></div></div>`;
+}
+
+// What to equip: every geared member of the breakdown's teams with its five
+// pieces, and how many have to move from someone else.
+function equipHTML(teams) {
+  const rows = [];
+  let moves = 0;
+  for (const t of teams) for (const m of t.members) {
+    if (!m.artifacts || !m.artifacts.length) continue;
+    moves += m.artifacts.filter(p => p.wearer !== m.key).length;
+    rows.push(`<div class="equip-row"><div class="equip-who"><b>${charName(m.key)}</b><div class="sub">${setSummary(m.artifacts)}<br>${mainSummary(m.artifacts)}</div></div>
+      <div class="pieces">${SLOTS.map(sl => m.artifacts.find(p => p.slot === sl)).filter(Boolean).map(p => pieceHTML(p, m.key)).join('')}</div></div>`);
+  }
+  if (!rows.length) return '';
+  return `<details class="equip" open><summary><b>What to equip</b> <span class="sub">${rows.length} characters · ${moves} piece${moves === 1 ? '' : 's'} to change</span></summary>
+    <p class="sub">The pieces for these teams, one owner each. "Now on" says who wears a piece in your GOOD file today.</p>${rows.join('')}</details>`;
 }
 
 function resultsHTML(result) {
@@ -452,7 +506,8 @@ function resultsHTML(result) {
       <div class="metric"><div class="label">Weakest team</div><div class="value">${dps.length ? k(Math.min(...dps)) : '–'}</div></div>
       <div class="metric"><div class="label">Teams</div><div class="value">${dps.length}</div></div></div>
     ${bd.error ? `<p class="flag">${bd.error}</p>` : ''}${bd.optimal ? '' : '<p class="sub">The solver hit its time limit: this is the best set found, not proven best.</p>'}
-    <div id="teams">${bd.teams.length ? bd.teams.map(teamHTML).join('') : '<p class="sub">No teams in this breakdown.</p>'}</div>`;
+    <div id="teams">${bd.teams.length ? bd.teams.map(teamHTML).join('') : '<p class="sub">No teams in this breakdown.</p>'}</div>
+    ${bd.teams.some(t => t.geared) ? equipHTML(bd.teams) : ''}`;
 }
 
 function teamHTML(t, pos) {
@@ -463,7 +518,8 @@ function teamHTML(t, pos) {
     const share = known ? Math.round(100 * m.dps / total) : null;
     return `<div class="member" data-i="${i}"><div class="portrait r${c.rarity}">${art(c.icon, c.name)}${w.icon ? `<span class="w"><img src="${imgURL(w.icon)}" alt=""></span>` : ''}</div>
       <div style="min-width:0"><div class="mname">${c.name} <span class="sub">C${m.cons}</span></div><div class="msub">${w.name} R${m.refinement}</div>
-      <div class="msub">${known ? `${Math.round(m.dps / 1000)}k DPS · <span class="share">${share}%</span>` : 'DPS split estimated'}</div></div></div>`;
+      <div class="msub">${known ? `${Math.round(m.dps / 1000)}k DPS · <span class="share">${share}%</span>` : 'DPS split estimated'}</div>
+      ${m.artifacts && m.artifacts.length ? `<div class="msub" title="${mainSummary(m.artifacts)}">${setSummary(m.artifacts)}</div>` : ''}</div></div>`;
   }).join('');
   const bar = known ? `<div class="bar">${t.members.map((m, i) => { const c = byKey.char[m.key]; const pct = Math.round(100 * m.dps / total); return `<div style="flex:${Math.max(m.dps, 1)};background:${EL[c?.element] || 'var(--border-strong)'};opacity:${i === 0 ? 1 : .7}" title="${c?.name || m.key} ${Math.round(m.dps / 1000)}k (${pct}%)">${pct >= 8 ? pct + '%' : ''}</div>`; }).join('')}</div>` : '';
   const source = t.source === 'own' ? 'Own rotation' : 'KQM Sim Database';
@@ -479,7 +535,8 @@ function detailsHTML(t) {
   const d = t.details, esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const name = k => byKey.char[k]?.name || k;
   const source = d.source_url ? `<a href="${esc(d.source_url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(d.source_name)}</a>` : esc(d.source_name);
-  const builds = d.builds.map(b => {
+  const builds = t.geared ? t.members.filter(m => m.artifacts?.length).map(m =>
+    `<div class="row"><span>${esc(name(m.key))}</span><span>${esc(setSummary(m.artifacts))} · ${esc(mainSummary(m.artifacts))}</span></div>`).join('') : d.builds.map(b => {
     const sets = Object.entries(b.sets || {}).map(([k, n]) => `${n}pc ${esc(byKey.set[k]?.name || k)}`).join(' + ');
     const subs = d.substats?.[b.key];
     return `<div class="row"><span>${esc(name(b.key))}</span><span>${[sets, esc(b.main || '')].filter(Boolean).join(' · ') || '—'}${subs ? `<br><span class="sub">Optimised rolls: ${esc(subs)}</span>` : ''}</span></div>`;
@@ -490,7 +547,8 @@ function detailsHTML(t) {
   const notes = [`Fight ${Math.round(d.duration)} s · ${d.iterations} iterations · ±${(t.sd / 1000).toFixed(1)}k`];
   for (const [why, s] of Object.entries(d.waits || {})) if (s >= 0.5) notes.push(`Waits ${s.toFixed(1)} s in all: ${esc(why.replace(/_/g, ' '))}`);
   if (d.rot_cons) notes.push('Rotation written for ' + t.members.map((m, i) => `${name(m.key)} C${d.rot_cons[i] ?? '?'}`).join(', '));
-  notes.push(d.substats ? 'Sets and main stats are the rotation\'s; KQM Sim\'s optimiser chose the substats for your weapons and constellations.'
+  notes.push(t.geared ? 'Builds are your own artifacts, chosen for this team with every other team in the breakdown (no piece used twice). DPS is simulated on them, 1,000 iterations.'
+    : d.substats ? 'Sets and main stats are the rotation\'s; KQM Sim\'s optimiser chose the substats for your weapons and constellations.'
     : 'Builds are the rotation\'s example builds (KQM-standard substats); a refined run optimises the substats.');
   return `<div class="details">
     <div><h4>Rotation</h4><div class="sub" style="font-size:12px;margin-bottom:6px">${source}</div>${(d.credit || []).map(c => `<div class="sub" style="font-size:12px;margin-bottom:4px">${esc(c)}</div>`).join('')}

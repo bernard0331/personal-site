@@ -48,6 +48,10 @@ func TestSnapshotValidation(t *testing.T) {
 			s.Mode, s.Artifacts, s.Inventory = "standard", "mine", inv(5)
 			s.Inventory[0].Subs = [][2]any{{"critRate_", "lots"}}
 		},
+		"mine bad wearer": func(s *Snapshot) {
+			s.Mode, s.Artifacts, s.Inventory = "standard", "mine", inv(5)
+			s.Inventory[1].Location = "<script>"
+		},
 		"refine settings": func(s *Snapshot) {
 			s.Mode, s.Refine = "standard", &RefineOptions{Top: 10, Iterations: 1000}
 		},
@@ -56,6 +60,10 @@ func TestSnapshotValidation(t *testing.T) {
 		"standard":        func(s *Snapshot) { s.Mode = "standard" },
 		"standard top 1%": func(s *Snapshot) { s.Mode, s.Artifacts = "standard", "top1" },
 		"standard mine":   func(s *Snapshot) { s.Mode, s.Artifacts, s.Inventory = "standard", "mine", inv(5) },
+		"mine with wearer": func(s *Snapshot) {
+			s.Mode, s.Artifacts, s.Inventory = "standard", "mine", inv(5)
+			s.Inventory[0].Location = "bennett"
+		},
 	}
 	for name, f := range good {
 		s := ok()

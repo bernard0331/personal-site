@@ -1,6 +1,6 @@
 # Plan: optimizing with the player's own artifacts
 
-Status: steps 1 and 2 built and checked (2026-11-26 and 2026-11-29, below); steps 3-4 to do. Part of the original scope ("real
+Status: steps 1-3 built and checked (2026-11-26 to 2026-11-29, below); step 4 is one run through the page. Part of the original scope ("real
 mode": allocate pieces from the whole inventory, like weapons), scheduled as
 phase 2b. Today every run gives characters KQM-standard or top-1% substats
 from KQM Sim's substat optimiser; the imported artifacts are only shown.
@@ -225,3 +225,25 @@ What changed on the way, and why:
   the catalogue lookup failed, so Arlecchino's Pyro DMG% was never measured,
   her set layouts weren't found and the results showed her with no pieces.
   Names now resolve through the catalogue.
+
+## Step 3: the page (2026-11-29)
+
+- **Optimize step:** "Your artifacts" is the third artifact choice, for
+  refined runs with at least 5 pieces not excluded. The snapshot carries the
+  inventory (excluded pieces left out; about 116 KB for 734 pieces).
+- **Import:** each piece keeps who wears it now (`location`, a simulator key
+  the server checks against the catalogue before showing it back).
+- **Results:** each member shows its sets; Details lists the team's real sets
+  and main stats; under the teams, **What to equip** lists every character's
+  five pieces (slot, set, main stat, substats) and where each is now ("now
+  on Bennett", "already on", "not equipped now"), with how many pieces have
+  to change.
+- **While it runs:** the status says which stage it is in; the refined teams
+  on KQM-standard artifacts show until the geared ones replace them.
+- **Wording:** the Artifacts step, the landing page's assumptions and a FAQ
+  entry describe own-artifact runs; the run no longer says it pauses when
+  nobody has the page open (the site holds its CPU while runs are queued).
+
+Checked in a local preview on a finished run's saved result (no
+simulation on the laptop): 28 characters x 5 pieces listed, wearer wording,
+the option's enabled and disabled states, and the snapshot it sends.

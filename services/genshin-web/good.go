@@ -36,6 +36,8 @@ type goodArtifact struct {
 	Level  int      `json:"level"`
 	Main   string   `json:"main"`
 	Subs   [][2]any `json:"subs"` // [key, value] in GOOD units (percent as 5.8)
+	// Location is the character wearing it now (simulator key), or empty.
+	Location string `json:"location,omitempty"`
 }
 
 // importGOOD reads an uploaded GOOD file with the genshin-calc parser, which
@@ -57,7 +59,7 @@ func importGOOD(cat *catalog.Catalog) http.HandlerFunc {
 			out.Weapons = append(out.Weapons, goodWeapon{wp.Key, wp.Refinement})
 		}
 		for _, a := range acc.Artifacts {
-			ga := goodArtifact{Set: a.Set, Slot: a.Slot, Rarity: a.Rarity, Level: a.Level, Main: a.MainStat}
+			ga := goodArtifact{Set: a.Set, Slot: a.Slot, Rarity: a.Rarity, Level: a.Level, Main: a.MainStat, Location: a.Location}
 			for _, s := range a.Substats {
 				ga.Subs = append(ga.Subs, [2]any{s.Key, s.Value})
 			}

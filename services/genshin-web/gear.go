@@ -45,7 +45,7 @@ const (
 func inventory(arts []goodArtifact) ([]good.Artifact, error) {
 	var out []good.Artifact
 	for _, a := range arts {
-		g := good.Artifact{Set: a.Set, Slot: a.Slot, Rarity: a.Rarity, Level: a.Level, MainStat: a.Main}
+		g := good.Artifact{Set: a.Set, Slot: a.Slot, Rarity: a.Rarity, Level: a.Level, MainStat: a.Main, Location: a.Location}
 		for _, s := range a.Subs {
 			k, ok1 := s[0].(string)
 			v, ok2 := s[1].(float64)
@@ -345,12 +345,15 @@ type PieceView struct {
 	Level  int      `json:"level"`
 	Rarity int      `json:"rarity"`
 	Subs   [][2]any `json:"subs"`
+	// Wearer is who has it on now (simulator key), from the GOOD file; empty
+	// for nobody.
+	Wearer string `json:"wearer,omitempty"`
 }
 
 func pieceViews(a gear.Assignment) []PieceView {
 	var out []PieceView
 	for _, p := range a.Pieces {
-		v := PieceView{Index: p.ID, Set: p.Set, Slot: p.Slot, Main: p.Main, Level: p.Level, Rarity: p.Rarity}
+		v := PieceView{Index: p.ID, Set: p.Set, Slot: p.Slot, Main: p.Main, Level: p.Level, Rarity: p.Rarity, Wearer: p.Location}
 		keys := make([]string, 0, len(p.Stats))
 		for k := range p.Stats {
 			if k != p.Main {
