@@ -63,6 +63,7 @@ func TestSnapshotValidation(t *testing.T) {
 		"mine with wearer": func(s *Snapshot) {
 			s.Mode, s.Artifacts, s.Inventory = "standard", "mine", inv(5)
 			s.Inventory[0].Location = "bennett"
+			s.Inventory[1].Location = "traveler" // GOOD's wearer key for the Traveler
 		},
 	}
 	for name, f := range good {

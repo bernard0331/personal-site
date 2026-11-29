@@ -138,8 +138,9 @@ func (s *Snapshot) validate(cat *catalog.Catalog) error {
 				return err
 			}
 			// The wearer is shown back on the results: only a known
-			// character, or nobody.
-			if _, ok := cat.Character(a.Location); a.Location != "" && !ok {
+			// character, the Traveler (GOOD doesn't say which element), or
+			// nobody.
+			if _, ok := cat.Character(a.Location); a.Location != "" && a.Location != "traveler" && !ok {
 				return fmt.Errorf("an artifact is worn by %q, not a character", a.Location)
 			}
 		}

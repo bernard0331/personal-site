@@ -460,7 +460,7 @@ function resultNote(r) {
 // build's sets ("4pc Gilded Dreams", "2pc A + 2pc B"); mainSummary its
 // sands, goblet and circlet main stats.
 const setName = k => byKey.set[k]?.name || k;
-const charName = k => byKey.char[k]?.name || k;
+const charName = k => byKey.char[k]?.name || (k === 'traveler' ? 'Traveler' : k);
 function setSummary(pieces) {
   const n = {};
   for (const p of pieces) n[p.set] = (n[p.set] || 0) + 1;
@@ -468,13 +468,15 @@ function setSummary(pieces) {
   return parts.join(' + ') || 'mixed sets';
 }
 const mainSummary = pieces => ['sands', 'goblet', 'circlet'].map(sl => pieces.find(p => p.slot === sl)).filter(Boolean).map(p => STAT[p.main] || p.main).join(' / ');
+// GOOD names the Traveler's wearer "traveler", whatever the element.
+const wornBy = (p, who) => p.wearer === who || (p.wearer === 'traveler' && who.startsWith('lumine'));
 function pieceHTML(p, wearer) {
   const icon = byKey.set[p.set]?.icons?.[p.slot];
-  const where = !p.wearer ? 'not equipped now' : p.wearer === wearer ? 'already on' : `now on ${charName(p.wearer)}`;
+  const where = !p.wearer ? 'not equipped now' : wornBy(p, wearer) ? 'already on' : `now on ${charName(p.wearer)}`;
   return `<div class="piece"><div class="pimg r${p.rarity}">${icon ? `<img src="${imgURL(icon)}" alt="" loading="lazy">` : ''}</div>
     <div style="min-width:0"><div class="amain">${STAT[p.main] || p.main} <span class="sub">${cap(p.slot)} · +${p.level}</span></div>
     <div class="asub">${setName(p.set)}</div><div class="asub">${(p.subs || []).map(([k, v]) => fmtStat(k, v)).join(' · ')}</div>
-    <div class="asub ${p.wearer && p.wearer !== wearer ? 'move' : ''}">${where}</div></div></div>`;
+    <div class="asub ${p.wearer && !wornBy(p, wearer) ? 'move' : ''}">${where}</div></div></div>`;
 }
 
 // What to equip: every geared member of the breakdown's teams with its five
@@ -484,7 +486,7 @@ function equipHTML(teams) {
   let moves = 0;
   for (const t of teams) for (const m of t.members) {
     if (!m.artifacts || !m.artifacts.length) continue;
-    moves += m.artifacts.filter(p => p.wearer !== m.key).length;
+    moves += m.artifacts.filter(p => !wornBy(p, m.key)).length;
     rows.push(`<div class="equip-row"><div class="equip-who"><b>${charName(m.key)}</b><div class="sub">${setSummary(m.artifacts)}<br>${mainSummary(m.artifacts)}</div></div>
       <div class="pieces">${SLOTS.map(sl => m.artifacts.find(p => p.slot === sl)).filter(Boolean).map(p => pieceHTML(p, m.key)).join('')}</div></div>`);
   }
