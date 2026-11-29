@@ -93,7 +93,10 @@ def solve(p, soft):
     def row(l, u, terms):
         lo.append(l); hi.append(u); starts.append(len(idx))
         for c, v in terms:
-            idx.append(c); vals.append(v)
+            # HiGHS drops coefficients this small with a warning; leave
+            # them out here (noisy measurements give near-zero values).
+            if abs(v) > 1e-9:
+                idx.append(c); vals.append(v)
 
     users = {}
     for ci, ch in enumerate(p["chars"]):
@@ -151,7 +154,9 @@ def solve(p, soft):
     if lo:
         st = h.addRows(len(lo), np.array(lo, float), np.array(hi, float), len(idx),
                        np.array(starts, np.int32), np.array(idx, np.int32), np.array(vals, float))
-        if st != highspy.HighsStatus.kOk:
+        # A warning (a bound HiGHS treats as infinite, say) still leaves the
+        # model as meant; only an error does not (2026-11-29).
+        if st == highspy.HighsStatus.kError:
             raise RuntimeError(f"HiGHS rejected the constraints: {st}")
     h.changeColsCost(n, np.arange(n, dtype=np.int32), cost)
     h.changeObjectiveSense(highspy.ObjSense.kMaximize)
@@ -195,7 +200,10 @@ def solve_builds(p):
     def row(l, u, terms):
         lo.append(l); hi.append(u); starts.append(len(idx))
         for c, v in terms:
-            idx.append(c); vals.append(v)
+            # HiGHS drops coefficients this small with a warning; leave
+            # them out here (noisy measurements give near-zero values).
+            if abs(v) > 1e-9:
+                idx.append(c); vals.append(v)
     per_char, users = {}, {}
     for c, (ci, bi, b) in enumerate(cols):
         per_char.setdefault(ci, []).append(c)

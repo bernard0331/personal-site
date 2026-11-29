@@ -15,9 +15,10 @@
 #   FANOUT_SHARDS  most shard requests one batch may have open (default WORKER_MAX x WORKER_SHARDS; 0 turns fan-out off)
 #   WORKER_SHARDS  shards each worker instance runs at once (default 2)
 #   FANOUT_VIA     service (default) or job: which workers the site uses
-#   WORKER_MAX     most worker instances at once (default 24; 24 x 8 vCPU plus
-#                  the site's 8 is exactly Cloud Run's default 200 vCPU regional
-#                  quota)
+#   WORKER_MAX     most worker instances at once (default 23: 23 x 8 vCPU plus
+#                  the site's 8, plus 8 for a second site instance while a new
+#                  revision rolls out, is Cloud Run's default 200 vCPU regional
+#                  quota; with 24, a rollout right after a run failed to start)
 #
 # Why each setting:
 #   --max-instances 1     One instance holds the run queue and the per-visitor
@@ -69,7 +70,7 @@ REGION=${REGION:-us-central1}
 BUCKET=${BUCKET:?set BUCKET to the Cloud Storage bucket for runs}
 SA=${SA:-genshin-web@$PROJECT.iam.gserviceaccount.com}
 
-WORKER_MAX=${WORKER_MAX:-24}
+WORKER_MAX=${WORKER_MAX:-23}
 WORKER_SHARDS=${WORKER_SHARDS:-2}
 # The site sends at most FANOUT_SHARDS shard requests at once, WORKER_SHARDS
 # per worker instance, so it must not exceed WORKER_MAX x WORKER_SHARDS.

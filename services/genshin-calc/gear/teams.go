@@ -246,6 +246,7 @@ func GearTeams(teams []TeamInput, pool []Piece, run Runner, alloc *Allocator, se
 					}
 				}
 			}
+			say("round %d: team %s checked %.0f, waits %.2f s (best so far %.0f)", r, teams[i].ID, c.DPS, waits, math.Max(0, out[i].DPS))
 			better := (waits <= waitOK) != (out[i].Waits <= waitOK)
 			if better && waits <= waitOK || !better && c.DPS > out[i].DPS {
 				out[i].Geared, out[i].DPS, out[i].Waits = geared[i], c.DPS, waits
