@@ -343,3 +343,60 @@ func (p *Plan) ApplyERChecks(ms []Measured, res map[string]coarse.Result) {
 		}
 	}
 }
+
+// NewWeightsPlan lists only the stat-value measurements (and the base), for
+// a round after the first: set layouts and ER needs hardly move with the
+// substats, so they are kept from the round before (AnalyzeWeights).
+func NewWeightsPlan(cfg string, chars []Character, iterations int) (*Plan, error) {
+	p := &Plan{Config: cfg, Chars: chars, order: Characters(cfg), er0: map[string]float64{}}
+	ignored := Options(cfg, iterations, true)
+	p.Jobs = append(p.Jobs, coarse.Job{ID: "base", Source: "gear", Team: p.order, Config: ignored})
+	for _, ch := range chars {
+		if !contains(p.order, ch.Key) {
+			return nil, fmt.Errorf("the config has no %s", ch.Key)
+		}
+		st := Stats{}
+		for k, v := range steps {
+			st[k] = v
+		}
+		st[ElementBonus(ch.Element)] = elementStep
+		for k, v := range st {
+			c, err := AddStats(ignored, ch.Key, Stats{k: v})
+			if err != nil {
+				return nil, err
+			}
+			p.Jobs = append(p.Jobs, coarse.Job{ID: "w/" + ch.Key + "/" + k, Source: "gear", Team: p.order, Config: c})
+		}
+	}
+	return p, nil
+}
+
+// AnalyzeWeights is Analyze for a NewWeightsPlan: the stat values, base DPS,
+// crit from outside artifacts and the build measured at come from res; the
+// layouts, ER needs and the sets the layouts are valued against from prev
+// (the same characters, measured before).
+func (p *Plan) AnalyzeWeights(res map[string]coarse.Result, prev []Measured) ([]Measured, error) {
+	fresh, err := p.Analyze(res)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Measured, len(fresh))
+	for i, f := range fresh {
+		var old *Measured
+		for j := range prev {
+			if prev[j].Char == f.Char {
+				old = &prev[j]
+			}
+		}
+		if old == nil {
+			return nil, fmt.Errorf("no earlier measurement of %s", f.Char)
+		}
+		// OwnSets stay as they were: the layouts' values are measured
+		// against those sets, and only differences between builds count.
+		m := *old
+		m.Weights, m.BaseDPS = f.Weights, f.BaseDPS
+		m.CritRateOther, m.CritDMGOther, m.BaseArtifacts = f.CritRateOther, f.CritDMGOther, f.BaseArtifacts
+		out[i] = m
+	}
+	return out, nil
+}

@@ -204,8 +204,13 @@ func (e *engine) gearPass(id string, st *Status, snap Snapshot, refined []coarse
 		}
 		in := gear.TeamInput{ID: resultKey(r), Config: j.Config}
 		for _, c := range gear.Characters(j.Config) {
-			ch, _ := e.cat.Character(c)
-			in.Chars = append(in.Chars, gear.Character{Key: c, Element: ch.Element, Layouts: gear.CommonLayouts(e.layoutConfigs(), c, pool)})
+			// Configs may name a character by a short name ("arle").
+			ch, ok := e.cat.ResolveCharacter(c)
+			if !ok {
+				return nil, fmt.Errorf("team %s: unknown character %q", in.ID, c)
+			}
+			names := append(e.cat.Names(ch.Key), c)
+			in.Chars = append(in.Chars, gear.Character{Key: c, Element: ch.Element, Layouts: gear.CommonLayouts(e.layoutConfigs(), names, pool)})
 		}
 		inputs = append(inputs, in)
 		kept = append(kept, r)
@@ -231,7 +236,7 @@ func (e *engine) gearPass(id string, st *Status, snap Snapshot, refined []coarse
 		name string
 		obj  solver.Objective
 	}{{"element", solver.Min}, {"element", solver.Sum}, {"any", solver.Min}, {"any", solver.Sum}} {
-		bd, err := e.gearBreakdown(b.name, b.obj, kept, geared, byKey, rule, snap.Pins, run, alloc)
+		bd, err := e.gearBreakdown(b.name, b.obj, kept, geared, byKey, rule, snap.Pins, pool, run, alloc)
 		if err != nil {
 			return nil, fmt.Errorf("breakdown %s/%v: %w", b.name, b.obj, err)
 		}
@@ -244,7 +249,7 @@ func (e *engine) gearPass(id string, st *Status, snap Snapshot, refined []coarse
 // gearBreakdown chooses one breakdown's teams from real-gear numbers and
 // gives their members pieces together.
 func (e *engine) gearBreakdown(name string, obj solver.Objective, kept []coarse.Result, geared []gear.GearedTeam,
-	byKey map[string]int, rule *optimizer.Rule, pins []string, run gear.Runner, alloc *gear.Allocator) (Breakdown, error) {
+	byKey map[string]int, rule *optimizer.Rule, pins []string, pool []gear.Piece, run gear.Runner, alloc *gear.Allocator) (Breakdown, error) {
 
 	ranking := map[solver.Objective]string{solver.Min: "min", solver.Sum: "sum"}[obj]
 	bd := Breakdown{Name: name, Ranking: ranking}
@@ -295,7 +300,7 @@ func (e *engine) gearBreakdown(name string, obj solver.Objective, kept []coarse.
 		}
 		sort.Strings(keys)
 		sig := strings.Join(keys, ";")
-		per, _, checks, err := gear.Joint(picked, run, alloc, ranking, gear.Settings{})
+		per, _, checks, err := gear.Joint(picked, pool, run, alloc, ranking, gear.Settings{})
 		if err != nil {
 			return bd, err
 		}
@@ -309,7 +314,8 @@ func (e *engine) gearBreakdown(name string, obj solver.Objective, kept []coarse.
 			v.Geared = true
 			for mi := range v.Members {
 				for _, a := range per[ti] {
-					if a.Char == v.Members[mi].Key {
+					// a.Char is the config's name, which may be short.
+					if ch, ok := e.cat.ResolveCharacter(a.Char); ok && ch.Key == v.Members[mi].Key {
 						v.Members[mi].Artifacts = pieceViews(a)
 					}
 				}

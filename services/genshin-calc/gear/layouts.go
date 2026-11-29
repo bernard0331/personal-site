@@ -3,12 +3,15 @@ package gear
 import (
 	"regexp"
 	"sort"
+	"strings"
 )
 
-// CommonLayouts picks the set layouts worth trying on char: the four 4-piece
-// sets most often given to it in configs (rotation database configs) that
-// the pool can make, and 2+2 pairs of its three most common 2-piece sets.
-func CommonLayouts(configs []string, char string, pool []Piece) []Layout {
+// CommonLayouts picks the set layouts worth trying on a character: the four
+// 4-piece sets most often given to it in configs (rotation database configs)
+// that the pool can make, and 2+2 pairs of its three most common 2-piece
+// sets. names are every name configs may use for it: the full key and the
+// simulator's short names ("arlecchino", "arle").
+func CommonLayouts(configs []string, names []string, pool []Piece) []Layout {
 	have := map[string]map[string]bool{} // set -> slots in the pool
 	for _, p := range pool {
 		if have[p.Set] == nil {
@@ -17,7 +20,11 @@ func CommonLayouts(configs []string, char string, pool []Piece) []Layout {
 		have[p.Set][p.Slot] = true
 	}
 	four, two := map[string]int{}, map[string]int{}
-	re := regexp.MustCompile(`(?m)^[ \t]*` + regexp.QuoteMeta(char) + `[ \t]+add[ \t]+set[ \t]*=[ \t]*"([a-z0-9]+)"[ \t]+count[ \t]*=[ \t]*(\d)`)
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = regexp.QuoteMeta(n)
+	}
+	re := regexp.MustCompile(`(?m)^[ \t]*(?:` + strings.Join(quoted, "|") + `)[ \t]+add[ \t]+set[ \t]*=[ \t]*"([a-z0-9]+)"[ \t]+count[ \t]*=[ \t]*(\d)`)
 	for _, c := range configs {
 		for _, m := range re.FindAllStringSubmatch(c, -1) {
 			if m[2] == "4" {

@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -139,6 +140,19 @@ func (c *Catalog) ResolveCharacter(name string) (Character, bool) {
 		key = "lumine" + element
 	}
 	return c.Character(key)
+}
+
+// Names lists every name a script may use for the character with full key
+// key: the key itself and its short names, sorted.
+func (c *Catalog) Names(key string) []string {
+	out := []string{key}
+	for short, full := range c.Shortcuts.Characters {
+		if full == key && short != key {
+			out = append(out, short)
+		}
+	}
+	sort.Strings(out[1:])
+	return out
 }
 
 // ResolveWeapon finds a weapon by full key or short name.

@@ -341,8 +341,30 @@ func (a *Allocator) Choose(wearers []Wearer, builds [][]Build, objective string,
 
 // AsBuild turns an assignment back into a build (for Choose's candidates).
 func (as Assignment) AsBuild(m *Measured) Build {
-	return Build{Pieces: as.Pieces, Layout: LayoutValue{Layout: as.Layout}, Stats: as.Stats, Sets: as.Sets,
-		ER: as.ER, ERShort: as.ERShort, Value: m.Value(as.Stats) - as.ERShort*m.ERValue}
+	l := m.layoutValue(as.Layout)
+	return Build{Pieces: as.Pieces, Layout: l, Stats: as.Stats, Sets: as.Sets,
+		ER: as.ER, ERShort: as.ERShort, Value: m.Value(as.Stats) + l.Value - as.ERShort*m.ERValue}
+}
+
+// layoutValue is the character's measured layout of l's name (value 0 if it
+// was not measured).
+func (m *Measured) layoutValue(l Layout) LayoutValue {
+	for _, v := range m.layouts() {
+		if v.Name == l.Name {
+			return v
+		}
+	}
+	return LayoutValue{Layout: l}
+}
+
+// linearValue is what Allocate's objective gives an assignment: the pieces'
+// scores plus its layout's value.
+func (as Assignment) linearValue(m *Measured) float64 {
+	v := m.layoutValue(as.Layout).Value
+	for _, p := range as.Pieces {
+		v += m.Score(p)
+	}
+	return v
 }
 
 // run sends in to the HiGHS helper and reads its answer into out.
