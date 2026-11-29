@@ -11,7 +11,10 @@ patched build of [KQM Sim](https://github.com/KQM-git/kqmsim) and then
 solves the team selection exactly. See
 [services/genshin-calc](services/genshin-calc) for the optimizer and
 [services/genshin-web](services/genshin-web) for the site. Where a run's time goes, and what
-was tried to speed it up: [docs/performance.md](docs/performance.md).
+was tried to speed it up: [docs/performance.md](docs/performance.md). Runs can
+also use the player's own artifacts: [docs/real-artifacts-plan.md](docs/real-artifacts-plan.md).
+To study the code and the infrastructure, start with
+[docs/reading-guide.md](docs/reading-guide.md).
 
 > The GKE environment is brought up from Terraform when I work on it and
 > torn down to zero cost between sessions (switches in
@@ -270,6 +273,7 @@ the rollback ([docs/verification.md](docs/verification.md)).
 | `tools/sitectl` | The self-serve CLI for adding a site |
 | `tools/faultserver`, `deploy/gke/fault.yaml` | A backend that only fails, for testing the alerts as a broken canary |
 | `services/genshin-calc/fanout`, `tools/fanoutbench` | Spreading simulations over worker machines, and its benchmark |
+| `services/genshin-calc/gear`, `tools/gearbench` | Giving characters pieces from the player's own artifacts, and its one-team bench |
 | `deploy/genshin-web` | Image build (Cloud Build) and the Cloud Run deployment |
 
 ## Bringing it up and down
