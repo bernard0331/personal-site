@@ -132,3 +132,27 @@ func inv(n int) []goodArtifact {
 	}
 	return out
 }
+
+func TestStatusSavesStateChangesAtOnce(t *testing.T) {
+	rs := newRuns(nil, t.TempDir(), 4)
+	id := newRunID()
+	read := func() Status {
+		var st Status
+		if err := rs.store.read(id, "status.json", &st); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	rs.setStatus(id, &Status{State: "gearing", Done: 1, Total: 10})
+	rs.setStatus(id, &Status{State: "gearing", Done: 2, Total: 10}) // progress only: not saved yet
+	if st := read(); st.Done != 1 {
+		t.Errorf("stored done %d right after, want 1 (progress waits)", st.Done)
+	}
+	if st, _ := rs.statusOf(id); st.Done != 2 {
+		t.Errorf("in memory done %d, want 2", st.Done)
+	}
+	rs.setStatus(id, &Status{State: "done", Done: 10, Total: 10}) // a new state: saved at once
+	if st := read(); st.State != "done" || st.Done != 10 {
+		t.Errorf("stored %+v, want done 10/10", st)
+	}
+}

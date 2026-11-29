@@ -1,6 +1,6 @@
 # Plan: optimizing with the player's own artifacts
 
-Status: steps 1-3 built and checked (2026-11-26 to 2026-11-29, below); step 4 is one run through the page. Part of the original scope ("real
+Status: built and checked, steps 1-4 (2026-11-26 to 2026-11-29, below). Live on the site. Part of the original scope ("real
 mode": allocate pieces from the whole inventory, like weapons), scheduled as
 phase 2b. Today every run gives characters KQM-standard or top-1% substats
 from KQM Sim's substat optimiser; the imported artifacts are only shown.
@@ -247,3 +247,23 @@ What changed on the way, and why:
 Checked in a local preview on a finished run's saved result (no
 simulation on the laptop): 28 characters x 5 pieces listed, wearer wording,
 the option's enabled and disabled states, and the snapshot it sends.
+
+## Step 4: a full run on the live site (2026-11-29)
+
+The owner's account (115 characters, 736 artifacts, 349 of them worn) from
+the live import, as the page sends it, polled only every 2 minutes:
+**20 min 2 s** from start to done (cached quick and refined passes, about
+1 minute; gearing 30 contenders; the four breakdowns). All four breakdowns
+complete, no piece used twice, every member with five pieces. What to equip:
+28 characters, 106 pieces to change (54 now on someone else, 52 unequipped,
+34 already in place). About $3 of compute at list price; the free tier
+covers about one such run a month.
+
+Found and fixed on the way: GOOD files name the Traveler's wearer
+`traveler`, which the new wearer check refused, so any account whose
+Traveler wore artifacts couldn't start a run.
+
+Possible next steps, not planned: run round 2 only for teams in or near the
+picks (about 2-3 minutes a run); break ties in "best weakest team"
+breakdowns by total DPS (the other teams' pieces vary between runs today);
+fewer contenders for a cheaper run.

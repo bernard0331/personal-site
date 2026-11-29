@@ -191,3 +191,16 @@ A full own-artifact run at 500 (cached quick and refined passes):
 used twice. Breakdowns against the 1,000 run: +4.0%, -0.6%, +1.6%, +0.0%;
 best-weakest-team totals vary a few percent between runs at the same
 setting (see the tie note above), so per-team numbers are the better guide.
+
+### The site's CPU, and a last full run (2026-11-29)
+
+The site now runs with CPU throttling and holds a request to itself while a
+run is queued or running (`services/genshin-web/hold.go`): a cached refined
+run left unpolled finished in 34 s (29 s with the CPU always on), and a full
+own-artifact run polled every 2 minutes finished in 20 min 2 s. Idle visits
+no longer keep 8 vCPU billing for about 15 minutes.
+
+Progress-only status changes are now saved to the bucket at most every 5 s
+(state changes at once): gearing reported progress faster than Cloud
+Storage's one write a second per object, which showed as hundreds of
+throttled retries in the site's logs per run.

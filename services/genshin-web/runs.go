@@ -220,10 +220,16 @@ type runs struct {
 	store  store
 	queue  chan string
 	mu     sync.Mutex
-	status map[string]*Status // runs this process has seen; finished ones are also on disk
-	order  []string           // queued ids, oldest first
-	limit  *limiter           // per-visitor limits; nil for none
-	hold   *cpuHold           // keeps the CPU on while runs are queued (Cloud Run); nil: always on
+	status map[string]*Status     // runs this process has seen; finished ones are also on disk
+	order  []string               // queued ids, oldest first
+	limit  *limiter               // per-visitor limits; nil for none
+	hold   *cpuHold               // keeps the CPU on while runs are queued (Cloud Run); nil: always on
+	saved  map[string]savedStatus // when each run's status was last written to the store
+}
+
+type savedStatus struct {
+	state string
+	at    time.Time
 }
 
 func newRuns(cat *catalog.Catalog, dir string, queueSize int) *runs {
@@ -303,10 +309,28 @@ func (rs *runs) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
+// statusSaveEvery is how often progress alone is saved to the store. Pages
+// read the status from memory; the stored copy is for resuming after a
+// restart. Cloud Storage allows about one write a second to one object, and
+// gearing reports progress faster than that (2026-11-29: hundreds of
+// throttled retries per run).
+const statusSaveEvery = 5 * time.Second
+
 func (rs *runs) setStatus(id string, st *Status) {
 	rs.mu.Lock()
 	rs.status[id] = st
+	last, seen := rs.saved[id]
+	save := !seen || last.state != st.State || time.Since(last.at) >= statusSaveEvery
+	if save {
+		if rs.saved == nil {
+			rs.saved = map[string]savedStatus{}
+		}
+		rs.saved[id] = savedStatus{st.State, time.Now()}
+	}
 	rs.mu.Unlock()
+	if !save {
+		return
+	}
 	if err := rs.store.write(id, "status.json", st); err != nil {
 		log.Printf("run %s: saving status: %v", id, err)
 	}
