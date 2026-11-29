@@ -163,3 +163,31 @@ it scaled, so warming only moved the ramp about 80 s earlier. Fixed seeds:
 the highest-total breakdowns came out identical; the best-weakest-team ones
 kept the same weakest team, with other teams' pieces differing (any
 allocation that keeps the weakest team is equally good to the solver).
+
+### Fewer iterations for the stat values (2026-11-29)
+
+Gearing's stat-value and layout measurements were tried at 1,000, 500 and
+300 iterations on the owner's account (checks stay at 1,000, so shown DPS is
+as accurate either way). Each team's kept answer, against 1,000:
+
+| | 500 | 300 |
+| :- | -: | -: |
+| Gearing 30 contenders (1,000: 20 min 29 s) | 16 min 48 s | 13 min 8 s |
+| Teams at exactly the same DPS | 21 of 30 | 18 of 30 |
+| Worst team | -1.4% | -5.9% (Skirk, Vodyanitsa, Escoffier, Furina: a chosen team) |
+| Mean | +0.14% | -0.09% |
+
+500 is the default (`gear.Settings`); `GEAR_ITERATIONS` overrides it on the
+site. At 300 the values are too noisy for round 2 to find its gains: the
+team that lost 5.9% is the one round 2 lifted 6.2% at 1,000.
+
+Round 2 (re-measuring stat values at round 1's build) was kept: against
+round 1 it was better for 13 teams and worse for 15 (each team keeps its
+better round), but its gains fell on chosen teams (+6.2%, +4.0%, +2.0%).
+
+A full own-artifact run at 500 (cached quick and refined passes):
+**19 min 7 s** from start to done: 1.5 min of cached passes, gearing
+14 min 10 s, the four breakdowns 3 min 33 s. All four finished, no piece
+used twice. Breakdowns against the 1,000 run: +4.0%, -0.6%, +1.6%, +0.0%;
+best-weakest-team totals vary a few percent between runs at the same
+setting (see the tie note above), so per-team numbers are the better guide.

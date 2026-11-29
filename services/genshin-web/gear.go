@@ -220,7 +220,7 @@ func (e *engine) gearPass(id string, st *Status, snap Snapshot, refined []coarse
 	start := time.Now()
 	run := e.gearRunner(func(done, total int) { st.Done, st.Total = done, total; e.runs.setStatus(id, st) })
 	alloc := &gear.Allocator{Python: e.highs.Python}
-	// GEAR_ITERATIONS and GEAR_ROUNDS (0: the gear package's defaults, 1,000
+	// GEAR_ITERATIONS and GEAR_ROUNDS (0: the gear package's defaults, 500
 	// and 2) are for trying cheaper settings on the live workers.
 	set := gear.Settings{Iterations: envInt("GEAR_ITERATIONS", 0), Rounds: envInt("GEAR_ROUNDS", 0)}
 	log.Printf("run %s: gearing with %+v", id, set)

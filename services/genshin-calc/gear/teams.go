@@ -40,7 +40,7 @@ type GearedTeam struct {
 
 // Settings for GearTeams and Joint.
 type Settings struct {
-	Iterations      int // stat and layout measurements (default 1000)
+	Iterations      int // stat and layout measurements (default 500)
 	ERIterations    int // ER sweeps (default 300)
 	CheckIterations int // checks (default 1000)
 	Rounds          int // measure-allocate rounds (default 2)
@@ -50,7 +50,11 @@ type Settings struct {
 
 func (s Settings) withDefaults() Settings {
 	if s.Iterations <= 0 {
-		s.Iterations = 1000
+		// 500, not 1,000: on a fixed seed the differences hold up. On the
+		// owner's account 21 of 30 teams geared to the same DPS and none lost
+		// more than 1.4%, for 3.5 minutes less; 300 lost 5.9% on a chosen
+		// team (2026-11-29, docs/performance.md).
+		s.Iterations = 500
 	}
 	if s.ERIterations <= 0 {
 		s.ERIterations = 300
