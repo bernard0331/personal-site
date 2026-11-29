@@ -269,6 +269,11 @@ func (e *engine) execute(id string) error {
 	st, _ := e.runs.statusOf(id)
 	st.State = "running"
 	e.runs.setStatus(id, &st)
+	if snap.Artifacts == "mine" && e.fanout != nil {
+		// Gearing is thousands of simulations on every worker; start them
+		// now, while the cached passes run here (the first batch stops it).
+		e.fanout.Warm(5 * time.Minute)
+	}
 
 	acc := e.account(snap)
 	rule := optimizer.NewRule(acc, e.ranking)

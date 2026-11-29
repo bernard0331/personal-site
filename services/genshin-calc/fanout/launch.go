@@ -174,6 +174,40 @@ func (s *Service) Launch(ctx context.Context, location string, shards int) error
 	return nil
 }
 
+// Warm keeps n requests to the workers' /warm open until ctx ends, so Cloud
+// Run starts their instances now. Each request is held for at most 20 s by
+// the worker and sent again while ctx lasts.
+func (s *Service) Warm(ctx context.Context, n int) {
+	tok, err := s.Token.Get(ctx, s.URL)
+	if err != nil {
+		return
+	}
+	for range n {
+		go func() {
+			for ctx.Err() == nil {
+				req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.URL+"/warm", nil)
+				if err != nil {
+					return
+				}
+				req.Header.Set("Authorization", "Bearer "+tok)
+				resp, err := http.DefaultClient.Do(req)
+				if err == nil {
+					io.Copy(io.Discard, resp.Body)
+					resp.Body.Close()
+					if resp.StatusCode/100 == 2 {
+						continue // held until the worker let go: hold again
+					}
+				}
+				// Turned away while instances start: ask again shortly.
+				select {
+				case <-ctx.Done():
+				case <-time.After(2 * time.Second):
+				}
+			}
+		}()
+	}
+}
+
 // post sends one shard request. retry says whether Cloud Run turned it away
 // before a worker took it. A worker answers its own errors in JSON (and
 // writes the shard's done marker); any other 429 or 5xx came from Cloud Run

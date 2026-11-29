@@ -32,6 +32,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -102,7 +105,59 @@ type Coordinator struct {
 	Seed            int64         // measure batches: the seed (default 1)
 	Poll            time.Duration // how often to look for results (default 3 s)
 	Timeout         time.Duration // how long to wait for the whole batch (default 15 min)
+	// warm is shared by copies of the Coordinator (callers copy it to change
+	// Seed or Timeout for one batch).
+	warm *warmth
 }
+
+// Warmer is a Launcher that can start workers ahead of a batch.
+type Warmer interface {
+	// Warm asks for n worker slots and holds them until ctx ends.
+	Warm(ctx context.Context, n int)
+}
+
+type warmth struct {
+	mu   sync.Mutex
+	stop context.CancelFunc
+}
+
+// Warm starts the workers now, ahead of the batches a run is about to send:
+// a cold Cloud Run service started 14 of 24 instances at once and the rest
+// about 2 minutes later (2026-11-29), and every batch waited for that. It
+// holds Shards slots until the next batch starts (Run stops it) or for at
+// most d. It does nothing for launchers that can't warm. Without EnableWarm
+// first it does nothing.
+func (c *Coordinator) Warm(d time.Duration) {
+	w, ok := c.Launcher.(Warmer)
+	if !ok || c.warm == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	c.warm.mu.Lock()
+	if c.warm.stop != nil {
+		c.warm.stop()
+	}
+	c.warm.stop = cancel
+	c.warm.mu.Unlock()
+	w.Warm(ctx, max(1, c.Shards))
+}
+
+// coolDown stops any warming, so the slots it held take the batch's shards.
+func (c *Coordinator) coolDown() {
+	if c.warm == nil {
+		return
+	}
+	c.warm.mu.Lock()
+	if c.warm.stop != nil {
+		c.warm.stop()
+		c.warm.stop = nil
+	}
+	c.warm.mu.Unlock()
+}
+
+// EnableWarm gives the Coordinator the state Warm needs (once, before it
+// is copied).
+func (c *Coordinator) EnableWarm() { c.warm = &warmth{} }
 
 // Plan returns how many shards a batch of n jobs of kind gets.
 //
@@ -147,6 +202,7 @@ func (c *Coordinator) Run(ctx context.Context, jobs []coarse.Job, sim coarse.Sim
 	if len(jobs) == 0 {
 		return nil, nil
 	}
+	c.coolDown()
 	fp := sim.Fingerprint()
 	shards := c.Plan(kind, len(jobs))
 	threads := 1
@@ -161,20 +217,18 @@ func (c *Coordinator) Run(ctx context.Context, jobs []coarse.Job, sim coarse.Sim
 		}
 	}
 
-	// Round-robin, so slow jobs (which tend to sit together) are spread out.
-	parts := make([][]coarse.Job, shards)
 	// Jobs with the same config are simulated once; each of them gets the
 	// result under its own ID.
 	want := map[string][]coarse.Job{}
-	i := 0
+	var unique []coarse.Job
 	for _, j := range jobs {
 		k := coarse.Key(j.Config, fp)
 		if len(want[k]) == 0 {
-			parts[i%shards] = append(parts[i%shards], j)
-			i++
+			unique = append(unique, j)
 		}
 		want[k] = append(want[k], j)
 	}
+	parts := split(unique, shards)
 	// All shards at once: one after another took 7 s for 16 from a laptop.
 	errs := make([]error, shards)
 	var wg sync.WaitGroup
@@ -379,6 +433,51 @@ func Work(ctx context.Context, store Store, batch string, index, cpus int, simFo
 	}
 	log.Printf("shard %d of %s: %d results in %s (%d at once)", index, batch, n, time.Since(start).Round(time.Second), workers)
 	return done(n, rerr)
+}
+
+// split shares jobs among n shards by estimated time: the longest first,
+// each to the shard with the least so far. A shard's jobs come out longest
+// first too, and a worker runs them in order, so its last simulations are
+// short ones and the shard's tail (cores idle while the last runs finish)
+// stays short. Jobs of equal estimate keep their order (round-robin then).
+func split(jobs []coarse.Job, n int) [][]coarse.Job {
+	type est struct {
+		j    coarse.Job
+		cost float64
+	}
+	es := make([]est, len(jobs))
+	for i, j := range jobs {
+		es[i] = est{j, Cost(j.Config)}
+	}
+	sort.SliceStable(es, func(a, b int) bool { return es[a].cost > es[b].cost })
+	parts := make([][]coarse.Job, n)
+	load := make([]float64, n)
+	for _, e := range es {
+		best := 0
+		for i := 1; i < n; i++ {
+			if load[i] < load[best] {
+				best = i
+			}
+		}
+		parts[best] = append(parts[best], e.j)
+		load[best] += e.cost
+	}
+	return parts
+}
+
+var iterationOpt = regexp.MustCompile(`(?m)^\s*options\b[^;]*\biteration=(\d+)`)
+
+// Cost estimates a config's simulation time in relative units: its
+// iterations (the simulator's default, 1,000, when unset). The fight length
+// varies too, but within a batch it is iterations that differ most
+// (measurements at 1,000 and ER sweeps at 300).
+func Cost(cfg string) float64 {
+	if m := iterationOpt.FindStringSubmatch(cfg); m != nil {
+		if n, err := strconv.Atoi(m[1]); err == nil && n > 0 {
+			return float64(n)
+		}
+	}
+	return 1000
 }
 
 func shardName(batch, kind string, i int, ext string) string {

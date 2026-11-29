@@ -257,3 +257,32 @@ func TestSameConfigUnderTwoIDs(t *testing.T) {
 		t.Fatalf("got %v, missing %d, err %v: both IDs of the shared config want a result", got, len(missing), err)
 	}
 }
+
+func TestSplitLongestFirst(t *testing.T) {
+	cfg := func(it int) string { return fmt.Sprintf("options iteration=%d swap_delay=12;\nx char lvl=90;", it) }
+	var jobs []coarse.Job
+	for i, it := range []int{300, 1000, 300, 1000, 300, 300, 1000, 300} {
+		jobs = append(jobs, coarse.Job{ID: fmt.Sprint(i), Config: cfg(it)})
+	}
+	parts := split(jobs, 3)
+	var loads []float64
+	for _, p := range parts {
+		l := 0.0
+		for i, j := range p {
+			if i > 0 && Cost(j.Config) > Cost(p[i-1].Config) {
+				t.Errorf("shard not longest first: %v", p)
+			}
+			l += Cost(j.Config)
+		}
+		loads = append(loads, l)
+	}
+	// 3 x 1000 and 5 x 300 = 4500: shards of 1300-1600, not 2300 and 1300.
+	for _, l := range loads {
+		if l > 1600 {
+			t.Errorf("loads %v: one shard far over the others", loads)
+		}
+	}
+	if Cost("x char lvl=90;") != 1000 {
+		t.Error("no options line: want the default 1000")
+	}
+}

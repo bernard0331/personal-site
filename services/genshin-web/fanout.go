@@ -43,8 +43,9 @@ func newCoordinator(c fanoutConfig, simPath string) (*fanout.Coordinator, error)
 	case strings.HasPrefix(c.launch, "cloudrun:"):
 		l = &fanout.CloudRunJob{Name: strings.TrimPrefix(c.launch, "cloudrun:"), Args: args, Token: &fanout.Token{}}
 	case strings.HasPrefix(c.launch, "service:"):
-		// One shard per worker instance at a time: the service runs at
-		// most c.shards instances (deploy.sh sets both from FANOUT_SHARDS).
+		// At most c.shards requests open at once: the worker service's
+		// instances times the shards each runs at once (deploy.sh sets
+		// FANOUT_SHARDS from WORKER_MAX and WORKER_SHARDS).
 		l = &fanout.Service{URL: strings.TrimPrefix(c.launch, "service:"), Token: &fanout.IDToken{}, Log: log.Printf, Parallel: c.shards}
 	case strings.HasPrefix(c.launch, "k8s:"):
 		// k8s:NAMESPACE: an Indexed Job on the worker node pool (GKE).
@@ -60,9 +61,11 @@ func newCoordinator(c fanoutConfig, simPath string) (*fanout.Coordinator, error)
 	default:
 		return nil, fmt.Errorf("-fanout-launch %q: want service:https://URL, cloudrun:projects/P/locations/R/jobs/J, k8s:NAMESPACE or local", c.launch)
 	}
-	log.Printf("fan-out: up to %d workers of %d cores (%s), batches in %s", c.shards, c.workerCPUs, c.launch, c.store)
-	return &fanout.Coordinator{Store: st, Launcher: l, Shards: c.shards, MinPerShard: c.minPerShard, Threads: c.threads,
-		Timeout: 30 * time.Minute}, nil
+	log.Printf("fan-out: up to %d shards at once on workers of %d cores (%s), batches in %s", c.shards, c.workerCPUs, c.launch, c.store)
+	co := &fanout.Coordinator{Store: st, Launcher: l, Shards: c.shards, MinPerShard: c.minPerShard, Threads: c.threads,
+		Timeout: 30 * time.Minute}
+	co.EnableWarm()
+	return co, nil
 }
 
 // worthFanningOut says whether n simulations of kind should go to workers.
@@ -130,6 +133,17 @@ func runWorker(loc, simPath string, cpus int) error {
 func serveWorker(addr, simPath string, cpus int) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	// POST /warm holds an instance's slot, so Cloud Run starts instances
+	// ahead of a batch (fanout.Coordinator.Warm, which asks again while it
+	// warms). It answers after 20 s at most: should Cloud Run not pass on
+	// the caller letting go, a held slot frees soon after the batch starts.
+	mux.HandleFunc("POST /warm", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(20 * time.Second):
+		}
+		w.Write([]byte("warm\n"))
+	})
 	mux.HandleFunc("POST /shard", func(w http.ResponseWriter, r *http.Request) {
 		var req fanout.ShardRequest
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {

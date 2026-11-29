@@ -132,3 +132,34 @@ the 8-or-16 tests, and it overrides the revision's `--max-instances`, so a
 (about 24 simulations each) that workers take as they free up, like refined
 batches. With 24 workers the workers' CPUs were about 60% busy while
 measuring, so there is still time lost inside each shard.
+
+### Inside the shards (2026-11-29, later)
+
+Round 1's measuring batch on 24 workers spent its time like this: workers'
+CPUs were 60% busy while their shards ran 81% of the time. A shard is 8
+simulations at once from a queue, so the idle time was each shard's tail
+(the last few simulations running with most cores idle), the gaps between
+shards, and Cloud Run starting 10 of the 24 workers about 2 minutes late.
+Three changes, none of which changes a result:
+
+- **Two shards per worker at once** (`--concurrency 2`, `FANOUT_SHARDS` 48):
+  one shard's tail overlaps the other's work. Memory: 9% of 4 GiB with one.
+- **Shards split by estimated time, longest first** (`fanout.split`, cost =
+  iterations): every shard about the same work, short simulations last.
+- **Workers warmed when an own-artifact run starts** (`Coordinator.Warm`,
+  worker `POST /warm`, held 20 s and sent again; the first batch stops it).
+
+| Stage | Before | After |
+| :- | -: | -: |
+| Round 1 measuring (5,702) | 8 min 52 s | 8 min 2 s |
+| Round 1 ER floors (3,246) | 2 min 46 s | 2 min 31 s |
+| Round 2 measuring (1,350) | 3 min 43 s | 4 min 0 s |
+| Own artifacts in total | 23 min 35 s | 21 min 54 s |
+
+Workers' CPUs were 70-77% busy while measuring (from about 60%). Warming
+started instances at the run's first second, but Cloud Run still took about
+3 minutes to reach 24 (14 at once) and turned many warm requests away while
+it scaled, so warming only moved the ramp about 80 s earlier. Fixed seeds:
+the highest-total breakdowns came out identical; the best-weakest-team ones
+kept the same weakest team, with other teams' pieces differing (any
+allocation that keeps the weakest team is equally good to the solver).
