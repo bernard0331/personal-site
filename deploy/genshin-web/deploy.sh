@@ -14,8 +14,9 @@
 #   SA       service account the service and the job run as (default: genshin-web@PROJECT.iam.gserviceaccount.com)
 #   FANOUT_SHARDS  most workers one batch may use at once (default WORKER_MAX; 0 turns fan-out off)
 #   FANOUT_VIA     service (default) or job: which workers the site uses
-#   WORKER_MAX     most worker instances at once (default 16; 16 x 8 vCPU plus
-#                  the site fits Cloud Run's default 200 vCPU regional quota)
+#   WORKER_MAX     most worker instances at once (default 24; 24 x 8 vCPU plus
+#                  the site's 8 is exactly Cloud Run's default 200 vCPU regional
+#                  quota)
 #
 # Why each setting:
 #   --max-instances 1     One instance holds the run queue and the per-visitor
@@ -37,6 +38,8 @@
 #   --concurrency 1       One shard per instance, so each gets all 8 cores and
 #                         Cloud Run starts one instance per shard.
 #   --min-instances 0 --max-instances WORKER_MAX  Nothing runs between batches.
+#   --max WORKER_MAX      The service-level cap too: it overrides the revision's,
+#                         and a stale 16 kept a 24-worker deploy at 16 (2026-11-29).
 #   --cpu-boost           More CPU while an instance starts.
 #   --timeout 1800        A request lasts as long as its shard (refined teams
 #                         take minutes).
@@ -61,7 +64,7 @@ REGION=${REGION:-us-central1}
 BUCKET=${BUCKET:?set BUCKET to the Cloud Storage bucket for runs}
 SA=${SA:-genshin-web@$PROJECT.iam.gserviceaccount.com}
 
-WORKER_MAX=${WORKER_MAX:-16}
+WORKER_MAX=${WORKER_MAX:-24}
 # The site sends at most FANOUT_SHARDS shard requests at once, one per worker
 # instance, so it must not exceed WORKER_MAX.
 FANOUT_SHARDS=${FANOUT_SHARDS:-$WORKER_MAX}
@@ -72,7 +75,7 @@ gcloud run deploy genshin-worker \
   --image "$IMAGE" \
   --service-account "$SA" \
   --no-allow-unauthenticated \
-  --concurrency 1 --min-instances 0 --max-instances "$WORKER_MAX" \
+  --concurrency 1 --min-instances 0 --max-instances "$WORKER_MAX" --max "$WORKER_MAX" \
   --cpu 8 --memory 4Gi --cpu-boost \
   --timeout 1800 \
   --port 8080 \

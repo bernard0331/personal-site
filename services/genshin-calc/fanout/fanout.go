@@ -113,20 +113,26 @@ type Coordinator struct {
 // launcher keeps asking while every instance is busy.
 func (c *Coordinator) Plan(kind string, n int) int {
 	s := max(1, c.Shards)
-	if kind == Refine {
+	if kind == Refine || kind == Measure {
 		s = c.MaxRefineShards
 		if s <= 0 {
 			s = 256
 		}
 	}
-	if kind == Quick || kind == Measure {
+	switch kind {
+	case Quick:
 		per := c.MinPerShard
-		if kind == Measure {
-			per = 8 // one simulation per core: measurements are long (thousands of iterations)
-		} else if per <= 0 {
+		if per <= 0 {
 			per = 100
 		}
 		s = min(s, (n+per-1)/per)
+	case Measure:
+		// Small shards of about three simulations per core, many more than
+		// workers: a worker that finishes takes the next waiting shard, so
+		// one slow or late shard no longer holds up the batch (one fixed
+		// shard per worker left 8-10 of 24 busy for the last 4-5 minutes,
+		// 2026-11-29).
+		s = min(s, (n+23)/24)
 	}
 	return max(1, min(s, n))
 }

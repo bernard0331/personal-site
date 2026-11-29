@@ -152,7 +152,7 @@ the site simulates itself. There is one launcher per platform:
 
 | Where | Workers | Status |
 | :- | :- | :- |
-| Cloud Run (the live site) | a private Cloud Run service, one shard per instance, up to 16 x 8 vCPU, scales to zero | live: 4,230 quick simulations from scratch in 34-41 s (5.5-7.7 min before) |
+| Cloud Run (the live site) | a private Cloud Run service, one shard per instance, up to 24 x 8 vCPU, scales to zero | live: 4,230 quick simulations from scratch in 34-41 s (5.5-7.7 min before) |
 | Cloud Run, alternative | a Cloud Run Job, one task per shard | works, but tasks waited 17-105 s to start |
 | GKE | a Kubernetes Indexed Job on a tainted spot pool that autoscales from zero (`fanout_nodes`), created by the site through the API with a namespace-scoped RBAC Role, one NetworkPolicy exception for the control plane, and Pod Security Admission | built and checked offline; not yet run live |
 
