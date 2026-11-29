@@ -174,7 +174,9 @@ func (m *Measured) Builds(pieces []Piece, extraER float64, keep int) []Build {
 // best keeps the n highest-valued distinct builds.
 func best(bs []Build, n int, _ map[string]bool) []Build {
 	sort.Slice(bs, func(i, j int) bool { return bs[i].Value > bs[j].Value })
-	out := bs[:0]
+	// A fresh slice: reusing bs's array would keep every enumerated build
+	// (and its maps) alive for as long as the few kept ones are.
+	out := make([]Build, 0, min(n, len(bs)))
 	dup := map[string]bool{}
 	for _, b := range bs {
 		k := b.key()

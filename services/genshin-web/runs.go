@@ -166,7 +166,8 @@ type Status struct {
 	Error     string    `json:"error,omitempty"`
 	Created   time.Time `json:"created"`
 	Finished  time.Time `json:"finished,omitzero"`
-	QueueSize int       `json:"queue,omitempty"` // runs ahead of this one, while queued
+	QueueSize int       `json:"queue,omitempty"`   // runs ahead of this one, while queued
+	Resumes   int       `json:"resumes,omitempty"` // restarts this run has been resumed after
 }
 
 var runID = regexp.MustCompile(`^[a-z2-7]{26}$`)
@@ -334,6 +335,10 @@ func (rs *runs) statusOf(id string) (Status, bool) {
 // resumeWindow is how old an unfinished run may be and still be resumed.
 const resumeWindow = 48 * time.Hour
 
+// maxResumes is how many restarts a run is resumed after; a run that keeps
+// taking the server down (out of memory, say) fails instead of looping.
+const maxResumes = 2
+
 // resume queues again the runs a previous server left unfinished (Cloud Run
 // stops an instance some minutes after the last visit, even mid-run), oldest
 // first. Simulations done before the stop are in the shared cache, so a
@@ -359,7 +364,12 @@ func (rs *runs) resume() {
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].st.Created.Before(list[j].st.Created) })
 	for _, p := range list {
-		st := &Status{State: "queued", Created: p.st.Created}
+		if p.st.Resumes >= maxResumes {
+			rs.setStatus(p.id, &Status{State: "failed", Error: "the server stopped during this run several times; try again later", Created: p.st.Created, Resumes: p.st.Resumes})
+			log.Printf("run %s: not resumed again after %d restarts", p.id, p.st.Resumes)
+			continue
+		}
+		st := &Status{State: "queued", Created: p.st.Created, Resumes: p.st.Resumes + 1}
 		select {
 		case rs.queue <- p.id:
 			rs.setStatus(p.id, st)
