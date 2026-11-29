@@ -1,6 +1,6 @@
 # Plan: optimizing with the player's own artifacts
 
-Status: step 1 built and checked (2026-11-26, below); steps 2-4 to do. Part of the original scope ("real
+Status: steps 1 and 2 built and checked (2026-11-26 and 2026-11-29, below); steps 3-4 to do. Part of the original scope ("real
 mode": allocate pieces from the whole inventory, like weapons), scheduled as
 phase 2b. Today every run gives characters KQM-standard or top-1% substats
 from KQM Sim's substat optimiser; the imported artifacts are only shown.
@@ -171,3 +171,57 @@ What changed, and why:
 Cost: one round for a four-character team is about 400 simulations (stat
 values, layouts and ER sweeps at 300-1,000 iterations), about 1.5-3 minutes
 on 16 workers; three rounds about 8 minutes, well inside the free tier.
+
+## Step 2: what was built and learned (2026-11-29)
+
+A refined run with artifacts "mine" (the snapshot carries the inventory) now
+gears contenders and chooses all four breakdowns from real-gear numbers:
+`gear.GearTeams` (every contender on its own), `gear.Joint` (the chosen teams
+together) and `gearPass` / `gearBreakdown` in `services/genshin-web/gear.go`.
+Contenders are the chosen teams on standard artifacts, the best 3 per element
+and any team within 90% of the weakest chosen one, at most 30.
+
+Checked on Cloud Run with the owner's account (115 characters, 736 artifacts,
+run e3lv7au5ao2qe3feacumb3yxk4): all four breakdowns finished, every member
+has five pieces, one per slot, and **no piece is used twice in any breakdown**.
+Against the same account on KQM-standard artifacts:
+
+| Breakdown | Own artifacts | KQM standard | |
+| :- | -: | -: | -: |
+| Element, best weakest team | 140,407 | 150,916 | -7.0% |
+| Element, highest total | 1,274,981 | 1,288,128 | -1.0% |
+| Any teams, best weakest team | 173,728 | 194,057 | -10.5% |
+| Any teams, highest total | 1,099,638 | 1,085,165 | +1.3% |
+
+Below standard is expected: standard gives every one of about 28 characters
+good substats at once, which one real inventory can't. Single teams can beat
+it (Arlecchino, Yelan, Xilonen, Bennett: 188-193k against 163k).
+
+Time: own artifacts add **23.6 minutes** to the refined run (gearing 30
+contenders 19.3 min, the four breakdowns 4.3 min), on 24 workers.
+
+What changed on the way, and why:
+
+- **Memory.** The build enumeration kept each character's 60 best builds
+  as a slice of the whole enumeration (about 32,000 builds with their maps),
+  so 30 teams held several GB and the site was killed at 8 GiB, three times.
+  `best` now copies the kept builds. A run is also resumed after at most two
+  restarts, so one that keeps taking the site down fails instead of looping.
+- **Later rounds measure less.** Round 1 measures everything; later rounds
+  only the stat values (layouts and ER floors kept), and only for teams whose
+  build or ER ask changed: on a fixed seed an unchanged team gives the same
+  answer. Round 2 was 1,350 simulations instead of 5,497.
+- **Allocation in parallel**, one team per core: about 1 minute a round
+  instead of 3.5.
+- **A joint linear allocation as a fallback.** Each character's best builds
+  from gearing alone often all want the same few pieces, and a breakdown
+  failed with no build set sharing no piece. Joint now also allocates the
+  chosen teams' members together piece by piece (always possible) and adds
+  each one's result as a candidate build.
+- **A build's set-bonus value counts** when an allocation is turned back
+  into a build; before, it was left out, which tilted choices against those
+  builds.
+- **Short names.** Configs may name a character by a short name (`arle`);
+  the catalogue lookup failed, so Arlecchino's Pyro DMG% was never measured,
+  her set layouts weren't found and the results showed her with no pieces.
+  Names now resolve through the catalogue.

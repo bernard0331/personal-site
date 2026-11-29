@@ -106,3 +106,29 @@ about 33,000 vCPU-seconds of worker time (about $0.85).
 
 Refined runs now have one level (standard) instead of light, standard and
 thorough (owner, 2026-11-26).
+
+## Own-artifact gearing (2026-11-29)
+
+One run with the owner's 736 artifacts, 30 contender teams, 24 workers:
+
+| Stage | Simulations | Time |
+| :- | -: | -: |
+| Round 1: stat values, layouts, ER sweeps | 5,702 | 8 min 52 s |
+| Round 1: each layout's ER floor | 3,246 | 2 min 46 s |
+| Round 1: allocation (site, in parallel) | | 1 min 7 s |
+| Round 1: check | 30 | 44 s |
+| Round 2: stat values of changed teams | 1,350 | 3 min 43 s |
+| Round 2: allocation and check | 30 | 2 min |
+| Four breakdowns: joint allocation and checks | about 60 | 4 min 20 s |
+| **Total on top of the refined run** | | **23 min 35 s** |
+
+The first version would have taken about an hour (three full rounds, one
+team's allocation at a time) and never finished: it ran out of memory.
+
+Workers: the worker service had a service-level instance cap of 16 left from
+the 8-or-16 tests, and it overrides the revision's `--max-instances`, so a
+24-worker deploy ran 16 and Cloud Run turned about 500 shard requests away.
+`deploy.sh` now sets both. Measuring batches are now cut into small shards
+(about 24 simulations each) that workers take as they free up, like refined
+batches. With 24 workers the workers' CPUs were about 60% busy while
+measuring, so there is still time lost inside each shard.
