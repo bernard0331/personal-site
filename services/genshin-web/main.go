@@ -95,6 +95,10 @@ func main() {
 	}
 	eng.runs.limit = newLimiter(*perHour, *trustProxy)
 	eng.runs.limit.proxyHops = *proxyHops
+	// SELF_URL (the service's own URL, deploy.sh) turns on holding the CPU
+	// while runs are queued, for Cloud Run with CPU throttling (hold.go).
+	hold := newCPUHold(os.Getenv("SELF_URL"))
+	eng.runs.hold = hold
 	eng.runs.resume()
 	go eng.loop()
 
@@ -106,6 +110,7 @@ func main() {
 	mux.HandleFunc("POST /api/good", importGOOD(cat))
 	mux.HandleFunc("POST /api/runs", eng.runs.create)
 	mux.HandleFunc("GET /api/runs/{id}", eng.runs.get)
+	mux.HandleFunc("POST /internal/hold", hold.serve)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, static, "index.html")

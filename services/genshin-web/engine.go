@@ -184,6 +184,7 @@ func (e *engine) loop() {
 		}
 		e.runs.setStatus(id, &st)
 		e.saveCacheCopy()
+		e.runs.hold.release() // after the copy: it needs the CPU too
 	}
 }
 

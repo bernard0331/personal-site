@@ -27,9 +27,14 @@
 #   --min-instances 0     No instance (and no cost) while nobody uses the site.
 #   --cpu 8 --memory 8Gi  Seven simulations at once plus the server and solver;
 #                         each simulation may use up to 400 MB.
-#   --no-cpu-throttling   Runs continue after the request that started them
-#                         returns, so the CPU must stay on between requests
-#                         (instance-based billing, while an instance is up).
+#   --cpu-throttling      CPU (and billing) only while requests are in flight.
+#                         Runs carry on after the request that queued them, so
+#                         while one is queued or running the site keeps a
+#                         request open to itself (POST /internal/hold, with a
+#                         per-process token; services/genshin-web/hold.go).
+#                         Idle visits then cost next to nothing; before, the
+#                         CPU stayed on (and billed) ~15 min after each visit.
+#   SELF_URL              The site's own URL, for those hold requests.
 #   --execution-environment gen2  Needed for the Cloud Storage volume.
 #   --add-volume ...      The bucket mounted at /data (runs, the cache's copy).
 #   --allow-unauthenticated  The site has no sign-in; anyone with the link can use it.
@@ -115,16 +120,20 @@ else
   FANOUT_LAUNCH="service:$(gcloud run services describe genshin-worker --project "$PROJECT" --region "$REGION" --format='value(status.url)')"
 fi
 
+# Empty on the very first deploy (no service yet): runs then only get CPU
+# while visitors poll, until the next deploy fills it in.
+SELF_URL=$(gcloud run services describe genshin-web --project "$PROJECT" --region "$REGION" --format='value(status.url)' 2>/dev/null || true)
+
 gcloud run deploy genshin-web \
   --project "$PROJECT" --region "$REGION" \
   --image "$IMAGE" \
   --service-account "$SA" \
   --max-instances 1 --min-instances 0 \
-  --cpu 8 --memory 8Gi --no-cpu-throttling \
+  --cpu 8 --memory 8Gi --cpu-throttling \
   --concurrency 80 --timeout 300 \
   --execution-environment gen2 \
   --add-volume name=data,type=cloud-storage,bucket="$BUCKET" \
   --add-volume-mount volume=data,mount-path=/data \
   --port 8080 \
-  --update-env-vars "FANOUT_STORE=$FANOUT_STORE,FANOUT_LAUNCH=$FANOUT_LAUNCH,FANOUT_SHARDS=$FANOUT_SHARDS,FANOUT_WORKER_CPUS=8" \
+  --update-env-vars "FANOUT_STORE=$FANOUT_STORE,FANOUT_LAUNCH=$FANOUT_LAUNCH,FANOUT_SHARDS=$FANOUT_SHARDS,FANOUT_WORKER_CPUS=8,SELF_URL=$SELF_URL" \
   --allow-unauthenticated

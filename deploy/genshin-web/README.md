@@ -11,7 +11,7 @@ are set by environment variables, never stored in this repository.
 
 | Resource | What it is for |
 | :- | :- |
-| Cloud Run service `genshin-web` | The site. One instance at most (it holds the run queue and the per-visitor limits in memory, and it caps the bill), none while idle, 8 vCPU and 8 GiB while up. CPU stays on between requests because runs continue after the request that started them. Public: the site has no sign-in. |
+| Cloud Run service `genshin-web` | The site. One instance at most (it holds the run queue and the per-visitor limits in memory, and it caps the bill), none while idle, 8 vCPU and 8 GiB while up. CPU is only allocated (and billed) while requests are in flight; while a run is queued or running, the site keeps a request open to itself so the run keeps its CPU (`services/genshin-web/hold.go`). Public: the site has no sign-in. |
 | Artifact Registry repository `genshin` | The container images, tagged with the commit they were built from. |
 | Cloud Storage bucket (`BUCKET`) | Mounted at `/data`: each run's snapshot, status and result (`runs/`, deleted after 90 days by a lifecycle rule) and a copy of the shared simulation cache. Not public. |
 | Service account `genshin-web` | What the service runs as. Its only permission is reading and writing objects in that bucket. No keys exist. |
@@ -73,17 +73,27 @@ A refined run holds the queue for about 6 minutes; everyone else waits.
 
 ## Cost
 
-Nothing while no instance is up. While one is, Cloud Run bills 8 vCPU and
-8 GiB per second: a run from scratch takes about 5 minutes (about 4 of
-simulating), one with everything cached under a minute, and an idle
-instance stays up to about 15 minutes after the last visit. At about $0.58
-an instance-hour beyond the free tier. The workers bill only while they
-simulate: a refined run with nothing cached kept them busy for about 33,000
-vCPU-seconds, about $0.85 beyond the free tier (2026-11-26). It costs more
-than the site alone did (about $0.25), because a team on 8 cores finishes far
-sooner but uses more CPU-seconds in all. Cloud Run's monthly free tier
-(180,000 vCPU-seconds) covers a few such runs. The bucket and the registry cost
-cents a month. Check the project's budget alerts and the billing report.
+The site bills only while it serves requests (CPU throttling), including
+its own hold request while a run is queued or running, so idle visits cost
+next to nothing. Until 2026-11-29 the CPU stayed on, and every visit kept 8
+vCPU billing for about 15 minutes after the last request. The workers bill
+only while they simulate.
+
+Measured costs per run (us-central1 list prices, before Cloud Run's monthly
+free tier of 180,000 vCPU-seconds and 360,000 GiB-seconds):
+
+| Run | Compute | About |
+| :- | :- | -: |
+| Own artifacts (quick and refined passes cached) | workers 106k vCPU-s, site during the run | $3 |
+| Own artifacts, a new account (refined pass not cached) | plus the refined batch | $4 |
+| Refined, standard artifacts, from scratch | workers about 33-45k vCPU-s | $1-1.30 |
+| Quick, from scratch | workers a few thousand vCPU-s | $0.15 |
+
+The free tier covers about one and a half own-artifact runs a month. The
+bucket and the registry (about 3 GB of images) cost cents a month. The
+project's budget (alerts only, it doesn't stop anything) and the billing
+report show what was spent; on 2026-11-26..29 about a dozen own-artifact
+test runs cost about $45 of worker time.
 
 ## Taking it down
 

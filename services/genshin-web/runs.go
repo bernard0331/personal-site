@@ -217,6 +217,7 @@ type runs struct {
 	status map[string]*Status // runs this process has seen; finished ones are also on disk
 	order  []string           // queued ids, oldest first
 	limit  *limiter           // per-visitor limits; nil for none
+	hold   *cpuHold           // keeps the CPU on while runs are queued (Cloud Run); nil: always on
 }
 
 func newRuns(cat *catalog.Catalog, dir string, queueSize int) *runs {
@@ -253,6 +254,7 @@ func (rs *runs) create(w http.ResponseWriter, r *http.Request) {
 	rs.setStatus(id, st)
 	select {
 	case rs.queue <- id:
+		rs.hold.acquire(true)
 		rs.mu.Lock()
 		rs.order = append(rs.order, id)
 		rs.mu.Unlock()
@@ -372,6 +374,7 @@ func (rs *runs) resume() {
 		st := &Status{State: "queued", Created: p.st.Created, Resumes: p.st.Resumes + 1}
 		select {
 		case rs.queue <- p.id:
+			rs.hold.acquire(false)
 			rs.setStatus(p.id, st)
 			rs.mu.Lock()
 			rs.order = append(rs.order, p.id)
